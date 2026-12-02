@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Net;
 
 namespace RobloxUltimateScraper
@@ -25,19 +25,22 @@ namespace RobloxUltimateScraper
         {
             Debug.Assert(_cookieContainer != null);
 
-            HttpClientHandler httpClientHandler = new HttpClientHandler
+            var handler = new SocketsHttpHandler
             {
                 AutomaticDecompression = DecompressionMethods.All,
                 AllowAutoRedirect = false, // we are using v1 because v2 is bad
                 CookieContainer = _cookieContainer,
-                UseCookies = true
+                UseCookies = true,
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+                PooledConnectionIdleTimeout = TimeSpan.FromMinutes(1),
+                MaxConnectionsPerServer = int.MaxValue
             };
 
-            HttpClient client = new HttpClient(httpClientHandler)
+            var client = new HttpClient(handler)
             {
                 Timeout = TimeSpan.FromSeconds(Config.Default.HttpTimeout)
             };
-            client.DefaultRequestHeaders.Add("User-Agent", "Roblox/WinInet");
+            client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Roblox/WinInet");
 
             return client;
         }
@@ -47,15 +50,14 @@ namespace RobloxUltimateScraper
             if (!string.IsNullOrEmpty(Config.Default.AuthCookie))
             {
                 Console.WriteLine("Using auth cookie from arguments.");
-                return Config.Default.AuthCookie;
+                return Config.Default.AuthCookie.Trim();
             }
 
-            string? envValue;
-            envValue = Environment.GetEnvironmentVariable("ROBLOXULTIMATESCRAPER_COOKIE");
+            string? envValue = Environment.GetEnvironmentVariable("ROBLOXULTIMATESCRAPER_COOKIE");
             if (!string.IsNullOrEmpty(envValue))
             {
                 Console.WriteLine("Using auth cookie from environment variables (ROBLOXULTIMATESCRAPER_COOKIE).");
-                return envValue;
+                return envValue.Trim();
             }
 
             envValue = Environment.GetEnvironmentVariable("ROBLOXULTIMATESCRAPER_COOKIE_PATH");
@@ -66,7 +68,7 @@ namespace RobloxUltimateScraper
                 if (!File.Exists(envValue))
                     throw new ApplicationException($"Can not read the auth cookie: File {envValue} does not exist.");
 
-                return File.ReadAllText(envValue);
+                return File.ReadAllText(envValue).Trim();
             }
 
             return null;
@@ -77,7 +79,7 @@ namespace RobloxUltimateScraper
             _cookieContainer = new CookieContainer();
 
             string? cookie = GetRobloxAuthCookie();
-            if (cookie != null)
+            if (!string.IsNullOrEmpty(cookie))
             {
                 _cookieContainer.Add(new Cookie(".ROBLOSECURITY", cookie, "/", $".{Config.Default.BaseUrl}"));
                 HasRobloxAuth = true;
